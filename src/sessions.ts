@@ -59,10 +59,11 @@ async function collectJsonlFiles(dir: string): Promise<string[]> {
   return files;
 }
 
-export async function listSessions(opts: ListSessionsOptions = {}): Promise<ListSessionsResult> {
-  const projectsDir = opts.projectsDir ?? getProjectsDir();
-  const limit = clampLimit(opts.limit);
-
+/**
+ * Every *.jsonl session under projectsDir, sorted mtime-descending.
+ * Missing/unreadable dir → [] with a stderr warning; never throws.
+ */
+export async function scanSessions(projectsDir: string): Promise<SessionInfo[]> {
   let rootExists = false;
   try {
     rootExists = (await fs.stat(projectsDir)).isDirectory();
@@ -71,7 +72,7 @@ export async function listSessions(opts: ListSessionsOptions = {}): Promise<List
   }
   if (!rootExists) {
     logWarn(`projects directory not found: ${projectsDir}`);
-    return { total: 0, sessions: [] };
+    return [];
   }
 
   const files = await collectJsonlFiles(projectsDir);
@@ -94,15 +95,24 @@ export async function listSessions(opts: ListSessionsOptions = {}): Promise<List
     });
   }
 
+  sessions.sort(
+    (a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.path.localeCompare(b.path),
+  );
+
+  return sessions;
+}
+
+export async function listSessions(opts: ListSessionsOptions = {}): Promise<ListSessionsResult> {
+  const projectsDir = opts.projectsDir ?? getProjectsDir();
+  const limit = clampLimit(opts.limit);
+
+  const sessions = await scanSessions(projectsDir);
+
   const projectFilter = opts.project?.toLowerCase();
   const matched =
     projectFilter === undefined
       ? sessions
       : sessions.filter((s) => s.projectDir.toLowerCase().includes(projectFilter));
-
-  matched.sort(
-    (a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.path.localeCompare(b.path),
-  );
 
   if (matched.length === 0) {
     logWarn(`no sessions found under ${projectsDir}`);

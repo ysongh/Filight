@@ -4,34 +4,44 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Filight (Claude Flight Recorder) — an MCP server that archives Claude Code session transcripts to Filecoin Warm Storage with client-side encryption and tamper-evident hash chaining. Built in phases; **Phase 0 is complete** (stdio MCP scaffold + local session discovery). Phases 1–4 (archive to Synapse Warm Storage, retrieve/verify, redaction + hash-chained index, SessionEnd hook + npm publish) are pending. Do not build ahead of the current phase without an explicit phase prompt.
+Filight (Claude Flight Recorder) — an MCP server that archives Claude Code session transcripts to Filecoin Warm Storage with client-side encryption and tamper-evident hash chaining. Built in phases; **Phases 0–1 are complete** (stdio MCP scaffold, session discovery, encrypted archive to Synapse Warm Storage on Calibration). Phases 2–4 (retrieve/verify, redaction + hash-chained index, SessionEnd hook + npm publish) are pending. Do not build ahead of the current phase without an explicit phase prompt.
 
 ## Commands
 
-- `npm test` — run the vitest suite
+- `npm test` — run the vitest suite (fully offline; no test may construct a real Synapse client)
 - `npx vitest run test/sessions.test.ts -t "sorts by mtime"` — run a single test by name
 - `npm run build` — bundle with tsup to `dist/index.js` (ESM, shebang, executable)
 - `npm run dev` — run the server directly from source via tsx
+- `npm run setup -- --deposit <USDFC>` — human-run payments setup (deposit + operator approval, interactive confirm)
 - `npx tsc --noEmit` — typecheck (tsup does not typecheck)
 
-The server is registered with Claude Code as MCP server `filight`, launching `node /Users/yousonghou/Desktop/Filight/dist/index.js` — changes only take effect in Claude sessions after `npm run build`, and stdio tools are discovered at session start.
+The server is registered with Claude Code as MCP server `filight`, launching `node /Users/yousonghou/Desktop/Filight/dist/index.js` — changes only take effect in Claude sessions after `npm run build`, and stdio tools are discovered at session start. Wallet tools need `FILIGHT_PRIVATE_KEY` in the registration's env block (`claude mcp add -e ...`).
 
 ## Hard constraints (from the project spec — do not violate)
 
-- **stdout is sacred.** stdout carries MCP protocol JSON only. `console.log` is forbidden anywhere in `src/`; all logging goes to stderr through `src/log.ts`.
-- **Read-only against `~/.claude`.** Never write, modify, delete, or lock anything under it.
-- **Opaque blobs.** Never open, read, or parse the *contents* of `.jsonl` transcripts — metadata only (filename, size, mtime).
-- **Locked dependencies.** Runtime: `@modelcontextprotocol/sdk`, `zod`. Dev: `typescript`, `tsx`, `tsup`, `vitest`, `@types/node`. Adding anything else requires stopping and asking. `dotenv` is permanently banned (v17+ writes to stdout and corrupts the stdio transport); config comes from real env vars only.
-- **Tests must never touch the real `~/.claude`** — use `fs.mkdtemp` fixtures and point the scanner at them via the `projectsDir` option or `CLAUDE_PROJECTS_DIR`.
+- **stdout is sacred.** stdout carries MCP protocol JSON only. `console.log` is forbidden in `src/` and `scripts/`; server logging goes to stderr through `src/log.ts` (the standalone setup script may use `process.stdout.write` — it is never part of the MCP process).
+- **No MCP tool may move funds. Ever.** Deposits/approvals live only in `scripts/setup-payments.ts`, run by a human. `session_archive` preflights balances read-only and fails with remediation text. `src/filecoin.ts`'s `SynapseLike` interface deliberately excludes all fund-moving methods — keep it that way.
+- **Read-only against `~/.claude`.** Never write, modify, delete, or lock anything under it. Filight's own writes go to `~/.filight` (override: `FILIGHT_DATA_DIR`) — dir 0700, key file 0600.
+- **Opaque blobs.** Never parse or log the *contents* of `.jsonl` transcripts. Sole exception: the archive pipeline reads raw bytes to hash/gzip/encrypt them.
+- **Calibration only.** `FILIGHT_NETWORK` other than `calibration` must hard-error (guards in `src/config.ts` and `src/filecoin.ts`).
+- **Locked dependencies.** Runtime: `@modelcontextprotocol/sdk`, `zod`, `@filoz/synapse-sdk`, `viem`. Dev: `typescript`, `tsx`, `tsup`, `vitest`, `@types/node`. Adding anything else requires stopping and asking. `ethers` must not be installed (SDK v1 is viem-native). `dotenv` is permanently banned (v17+ writes to stdout and corrupts the stdio transport); config comes from real env vars only (`FILIGHT_*`).
+- **Key material never appears** in tool output, logs, errors, or the index.
+- **Tests never touch the real `~/.claude`, `~/.filight`, or the network** — `fs.mkdtemp` fixtures, `projectsDir`/`dataDir` injection, and the `synapse`/`setSynapseFactory` stubs.
 
 ## Architecture
 
 Stdio-only MCP server (`StdioServerTransport`), TypeScript strict, ESM (`"type": "module"`, Node16 module resolution — local imports need `.js` extensions).
 
-- `src/index.ts` — entry point: reads version from `package.json` via `new URL('../package.json', import.meta.url)` (resolves correctly from both `src/` under tsx and bundled `dist/`), connects the server to stdio.
-- `src/server.ts` — registers the MCP tools (`ping`, `session_list`) with zod input schemas. Every tool handler is wrapped in try/catch and returns an `isError: true` result on failure — the server process must never crash on a tool error.
-- `src/sessions.ts` — `listSessions()`: recursively scans the projects directory for `*.jsonl` files (layout: `<projectsDir>/<munged-project-dir>/<session-uuid>.jsonl`), stats each, filters by case-insensitive substring on the parent dir name, sorts mtime-descending. `total` counts matches before `limit` (default 20, clamped 1–100). Missing dir or unreadable files → warn to stderr and continue; never throw.
-- `src/config.ts` — resolves the projects dir: `CLAUDE_PROJECTS_DIR` env var, else `~/.claude/projects`.
-- `src/log.ts` — stderr-only logger; the only sanctioned logging path.
+- `src/index.ts` — entry point: reads version from `package.json` via `new URL('../package.json', import.meta.url)`, connects the server to stdio.
+- `src/server.ts` — registers the MCP tools (`ping`, `session_list`, `session_archive`, `wallet_status`) with zod input schemas. Every handler is try/caught to an `isError: true` result — the process must never crash on a tool error, and must boot with zero `FILIGHT_*` vars set (wallet config is validated lazily). `jsonResult` stringifies with a bigint→string replacer.
+- `src/sessions.ts` — `scanSessions()` (full mtime-desc scan) and `listSessions()` (filter + limit on top; `total` counts pre-limit, limit clamped 1–100). Missing dir/unreadable files → warn to stderr, never throw.
+- `src/archive.ts` — `archiveSession()`: resolve exactly one of `latest|sessionId|path` → read bytes → sha256 → gzip → encrypt → size-guard vs `SIZE_CONSTANTS` → read-only payments preflight → upload → append `schema: 1` entry to `~/.filight/archives.jsonl` (duplicates allowed = snapshots). `dryRun` stops before upload and returns `getUploadCosts`. Test injection via the `ArchiveDeps` second parameter.
+- `src/crypto.ts` — AES-256-GCM via `node:crypto`; blob layout `[12-byte nonce][ciphertext][16-byte tag]` (locked); `loadOrCreateKey` owns the 0700/0600 semantics and warns on loose key-file permissions.
+- `src/filecoin.ts` — lazy memoized `getSynapse()` (viem account + `calibration` chain from the SDK root export; `Synapse.create` is synchronous), network guard, `setSynapseFactory()` test hook.
+- `src/config.ts` — `getProjectsDir()` (`CLAUDE_PROJECTS_DIR` else `~/.claude/projects`), `getDataDir()` (`FILIGHT_DATA_DIR` else `~/.filight`), `getWalletConfig()` (lazy, validates key format + network).
+- `src/log.ts` — stderr-only logger; the only sanctioned logging path in the server.
+- `scripts/setup-payments.ts` — standalone CLI; builds its own full Synapse client (not `SynapseLike`) so fund-moving stays out of `src/`; single `depositWithPermitAndApproveOperator` tx after y/N confirm.
+
+Synapse SDK v1 notes: everything needed (including `calibration`, `SIZE_CONSTANTS`, `formatUnits`) is re-exported from `@filoz/synapse-sdk` root; types under `node_modules/@filoz/synapse-sdk/dist/src/**/*.d.ts` are authoritative. `payments.walletBalance()` defaults to native FIL — pass `{ token: 'USDFC' }` explicitly. `payments.decimals()` is synchronous.
 
 Project directory names under `~/.claude/projects` are lossy munges of absolute paths (e.g. `-Users-yousonghou-Desktop-Filight`) — never attempt to un-munge them; report them raw.

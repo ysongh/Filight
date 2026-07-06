@@ -1,6 +1,6 @@
 {
   "name": "filight",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that archives Claude Code session transcripts to Filecoin Warm Storage with client-side encryption and tamper-evident hash chaining",
   "type": "module",
   "license": "MIT",
@@ -16,10 +16,13 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsup",
-    "test": "vitest run"
+    "test": "vitest run",
+    "setup": "tsx scripts/setup-payments.ts"
   },
   "dependencies": {
+    "@filoz/synapse-sdk": "^1.0.1",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "viem": "^2.54.4",
     "zod": "^4.4.3"
   },
   "devDependencies": {
