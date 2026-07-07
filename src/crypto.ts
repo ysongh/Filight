@@ -32,6 +32,50 @@ export function decrypt(blob: Buffer, key: Buffer): Buffer {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
+function parseKey(existing: string, keyPath: string): Buffer {
+  const key = Buffer.from(existing, 'hex');
+  if (key.length !== KEY_LENGTH) {
+    throw new Error(`key file ${keyPath} is malformed: expected ${KEY_LENGTH} hex-encoded bytes`);
+  }
+  return key;
+}
+
+async function readExistingKey(
+  dataDir: string,
+  onWarn: (message: string) => void,
+): Promise<{ keyPath: string; existing: string }> {
+  const keyPath = path.join(dataDir, KEY_FILENAME);
+  const stats = await fs.stat(keyPath);
+  if ((stats.mode & 0o077) !== 0) {
+    onWarn(
+      `key file ${keyPath} has group/other permission bits (mode ${(stats.mode & 0o777).toString(8)}); run: chmod 600 ${keyPath}`,
+    );
+  }
+  return { keyPath, existing: (await fs.readFile(keyPath, 'utf8')).trim() };
+}
+
+/**
+ * Load the existing hex-encoded key from `<dataDir>/key` without creating it.
+ * Restore/verify paths use this so a missing key is an operational error, not
+ * a silently generated wrong key.
+ */
+export async function loadKey(
+  dataDir: string,
+  onWarn: (message: string) => void = logWarn,
+): Promise<Buffer> {
+  try {
+    const { keyPath, existing } = await readExistingKey(dataDir, onWarn);
+    return parseKey(existing, keyPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(
+        `encryption key not found at ${path.join(dataDir, KEY_FILENAME)}; restore the original key file or archive a session on this machine before retrieving`,
+      );
+    }
+    throw err;
+  }
+}
+
 /**
  * Load the hex-encoded key from `<dataDir>/key`, creating dir (0700) and
  * key (0600) lazily on first use. Key material never goes through the logger.
@@ -45,13 +89,7 @@ export async function loadOrCreateKey(
 
   let existing: string;
   try {
-    const stats = await fs.stat(keyPath);
-    if ((stats.mode & 0o077) !== 0) {
-      onWarn(
-        `key file ${keyPath} has group/other permission bits (mode ${(stats.mode & 0o777).toString(8)}); run: chmod 600 ${keyPath}`,
-      );
-    }
-    existing = (await fs.readFile(keyPath, 'utf8')).trim();
+    ({ existing } = await readExistingKey(dataDir, onWarn));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw err;
@@ -69,9 +107,5 @@ export async function loadOrCreateKey(
     }
   }
 
-  const key = Buffer.from(existing, 'hex');
-  if (key.length !== KEY_LENGTH) {
-    throw new Error(`key file ${keyPath} is malformed: expected ${KEY_LENGTH} hex-encoded bytes`);
-  }
-  return key;
+  return parseKey(existing, keyPath);
 }

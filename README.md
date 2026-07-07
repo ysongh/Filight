@@ -8,7 +8,7 @@ Claude Flight Recorder — an MCP server that archives Claude Code session trans
 | --- | --- | --- |
 | 0 | MCP scaffold + local session discovery (`ping`, `session_list`) | ✅ |
 | 1 | `session_archive` (gzip → AES-256-GCM → Warm Storage) + `wallet_status` + payments setup script | ✅ |
-| 2 | `session_retrieve` + `session_verify` — round-trip, byte-equal verification, PDP status | ⏳ pending |
+| 2 | `archive_list` + `session_retrieve` + `session_verify` — round-trip, byte-equal verification, PDP status | ✅ |
 | 3 | Redaction pass + hash-chained local index | ⏳ pending |
 | 4 | `SessionEnd` hook, full README, npm publish | ⏳ pending |
 
@@ -34,11 +34,21 @@ Filight runs against the Filecoin **Calibration testnet only** in this phase. MC
 
 4. In a **new** Claude Code session: `wallet_status` shows balances, then `session_archive` (try `dryRun: true` first for a cost estimate).
 
+## Restore & verify
+
+Use `archive_list` to find a `pieceCid`. `session_verify` reports shallow PDP/retrieval status by default; pass `deep: true` to also download, authenticate, decrypt, gunzip, and hash in memory without writing a transcript. `session_retrieve` restores bytes to `~/.filight/restored/<sessionId>-<unix-ts>.jsonl` by default, or to an absolute `output` path outside `~/.claude`.
+
+For the round-trip proof, archive a finished session, retrieve its returned `pieceCid`, then compare the restored file with the original:
+
+```bash
+diff ~/.claude/projects/<munged>/<id>.jsonl ~/.filight/restored/<id>-<ts>.jsonl && echo IDENTICAL
+```
+
 ### Environment variables
 
 | Variable | Meaning |
 | --- | --- |
-| `FILIGHT_PRIVATE_KEY` | 0x-hex Calibration private key (required for `wallet_status` / `session_archive`) |
+| `FILIGHT_PRIVATE_KEY` | 0x-hex Calibration private key (required for `wallet_status`, `session_archive`, `session_retrieve`, and `session_verify`) |
 | `FILIGHT_NETWORK` | `calibration` (default; the only accepted value) |
 | `FILIGHT_RPC_URL` | Optional RPC endpoint override |
 | `FILIGHT_DATA_DIR` | Data directory (default `~/.filight`) |

@@ -4,10 +4,13 @@ import { z } from 'zod';
 import { archiveSession } from './archive.js';
 import { getProjectsDir, getWalletConfig } from './config.js';
 import { getSynapse } from './filecoin.js';
+import { listEntries } from './index-store.js';
+import { restoreSession } from './restore.js';
 import { listSessions } from './sessions.js';
+import { verifySession } from './verify.js';
 
 const SERVER_NAME = 'filight';
-const PHASE = 1;
+const PHASE = 2;
 const FIL_DECIMALS = 18;
 
 type ToolResult = {
@@ -95,6 +98,79 @@ export function createServer(version: string): McpServer {
     async ({ latest, sessionId, path, dryRun }) => {
       try {
         return jsonResult(await archiveSession({ latest, sessionId, path, dryRun }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'archive_list',
+    {
+      description:
+        'List local archive index entries (metadata only, newest first). Reads ~/.filight/archives.jsonl; never reads transcript contents or touches the network.',
+      inputSchema: {
+        limit: z
+          .number()
+          .optional()
+          .describe('Max archive entries to return (default 20, clamped to 1-100)'),
+      },
+    },
+    async ({ limit }) => {
+      try {
+        return jsonResult(await listEntries({ limit }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'session_retrieve',
+    {
+      description:
+        'Retrieve an archived encrypted blob by pieceCid, decrypt and gunzip locally, verify against the local index when present, then write the restored transcript to disk. Transcript contents are never returned in tool output. Requires FILIGHT_PRIVATE_KEY.',
+      inputSchema: {
+        pieceCid: z.string().min(1).describe('Piece CID to retrieve from Warm Storage'),
+        output: z
+          .string()
+          .optional()
+          .describe('Optional absolute output path. Refused under ~/.claude and refused if it already exists.'),
+        withCDN: z
+          .boolean()
+          .optional()
+          .describe('Try CDN retrieval. Defaults false; retry without this if CDN retrieval fails.'),
+      },
+    },
+    async ({ pieceCid, output, withCDN }) => {
+      try {
+        return jsonResult(await restoreSession({ pieceCid, output, withCDN }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'session_verify',
+    {
+      description:
+        'Verify archived piece status. Shallow mode reports PDP/retrieval status from the default storage context. deep=true also downloads, authenticates, decrypts, gunzips, and hashes in memory without writing files. Requires FILIGHT_PRIVATE_KEY.',
+      inputSchema: {
+        pieceCid: z.string().min(1).describe('Piece CID to verify'),
+        deep: z
+          .boolean()
+          .optional()
+          .describe('Download and perform local ciphertext/hash/size verification in memory'),
+        withCDN: z
+          .boolean()
+          .optional()
+          .describe('Use CDN retrieval for deep verification. Defaults false.'),
+      },
+    },
+    async ({ pieceCid, deep, withCDN }) => {
+      try {
+        return jsonResult(await verifySession({ pieceCid, deep, withCDN }));
       } catch (err) {
         return errorResult(err);
       }

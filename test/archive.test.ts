@@ -53,6 +53,11 @@ function stubSynapse(overrides: StubOptions = {}) {
         failedAttempts: complete ? [] : [{}],
       })),
       getUploadCosts: vi.fn(async () => ({ depositNeeded: 123n, ready: true })),
+      download: vi.fn(async () => new Uint8Array()),
+      getDefaultContext: vi.fn(async () => ({
+        pieceStatus: vi.fn(async () => null),
+        getPieceUrl: vi.fn(() => 'https://example.invalid/piece'),
+      })),
     },
   } satisfies SynapseLike;
   return synapse;

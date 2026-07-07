@@ -21,11 +21,27 @@ export interface UploadOutcome {
   failedAttempts: unknown[];
 }
 
+export interface PieceStatusLike {
+  dataSetLastProven: Date | null;
+  dataSetNextProofDue: Date | null;
+  retrievalUrl: string | null;
+  pieceId?: bigint;
+  inChallengeWindow?: boolean;
+  hoursUntilChallengeWindow?: number;
+  isProofOverdue?: boolean;
+}
+
+export interface ContextLike {
+  pieceStatus(options: { pieceCid: string }): Promise<PieceStatusLike | null>;
+  getPieceUrl(pieceCid: any): string;
+}
+
 /**
  * The slice of the Synapse client filight's server uses — structural so tests
  * can stub it. Deliberately excludes every fund-moving method (deposit*,
- * approve*, withdraw, ...): those are reachable only from scripts/, never
- * from MCP tool code.
+ * approve*, withdraw, ...) and remote-destructive storage method: those are
+ * reachable only from scripts/ or not reachable at all, never from MCP tool
+ * code.
  */
 export interface SynapseLike {
   client: { account: { address: string } };
@@ -38,6 +54,8 @@ export interface SynapseLike {
   storage: {
     upload(data: Uint8Array): Promise<UploadOutcome>;
     getUploadCosts(options: { dataSize: bigint }): Promise<unknown>;
+    download(options: { pieceCid: string; withCDN?: boolean }): Promise<Uint8Array>;
+    getDefaultContext(): Promise<ContextLike>;
   };
 }
 

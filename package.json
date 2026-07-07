@@ -1,6 +1,6 @@
 {
   "name": "filight",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server that archives Claude Code session transcripts to Filecoin Warm Storage with client-side encryption and tamper-evident hash chaining",
   "type": "module",
   "license": "MIT",
