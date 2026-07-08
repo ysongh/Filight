@@ -89,6 +89,31 @@ function makeBlob(raw = RAW, key = generateKey()): { key: Buffer; blob: Buffer; 
   return { key, blob, entry };
 }
 
+function makeSchema2Blob(
+  original: Buffer,
+  redacted: Buffer,
+  key = generateKey(),
+): { key: Buffer; blob: Buffer; entry: IndexEntry } {
+  const gzipped = gzipSync(redacted);
+  const blob = encrypt(gzipped, key);
+  const entry: IndexEntry = {
+    schema: 2,
+    sessionId: SESSION_ID,
+    sourcePath: `/tmp/${SESSION_ID}.jsonl`,
+    pieceCid: PIECE_CID,
+    plaintextSha256: createHash('sha256').update(original).digest('hex'),
+    redactedSha256: createHash('sha256').update(redacted).digest('hex'),
+    redactions: [{ rule: 'env-assignment', count: 1 }],
+    prevHash: '0'.repeat(64),
+    sizes: { raw: redacted.length, gzip: gzipped.length, encrypted: blob.length },
+    network: 'calibration',
+    uploadComplete: true,
+    copies: 2,
+    timestamp: '2026-07-07T01:16:33.000Z',
+  };
+  return { key, blob, entry };
+}
+
 beforeEach(async () => {
   base = await mkdtemp(path.join(os.tmpdir(), 'filight-verify-test-'));
   dataDir = path.join(base, 'data');
@@ -167,6 +192,26 @@ describe('verifySession deep', () => {
     expect(result.sizeMatch).toBe(true);
     expect(result.plaintextSha256).toBe(entry.plaintextSha256);
     expect(download).toHaveBeenCalledWith({ pieceCid: PIECE_CID, withCDN: undefined });
+  });
+
+  it('matches schema-2 deep verification against redactedSha256', async () => {
+    const original = Buffer.from('API_TOKEN=super-secret-value\n');
+    const redacted = Buffer.from('API_TOKEN=[FILIGHT-REDACTED:env-assignment:abcdef123456]\n');
+    const { key, blob, entry } = makeSchema2Blob(original, redacted);
+    await writeKey(key);
+    await writeIndex(entry);
+
+    const result = (await verifySession(
+      { pieceCid: PIECE_CID, deep: true },
+      { dataDir, synapse: stubSynapse({ blob }).synapse },
+    )) as DeepVerifyOutcome;
+
+    expect(result.ciphertextAuthentic).toBe(true);
+    expect(result.plaintextHashMatch).toBe(true);
+    expect(result.sizeMatch).toBe(true);
+    expect(result.plaintextSha256).toBe(entry.plaintextSha256);
+    expect(result.redactedSha256).toBe(entry.schema === 2 ? entry.redactedSha256 : undefined);
+    expect(result.restoredSha256).toBe(entry.schema === 2 ? entry.redactedSha256 : undefined);
   });
 
   it('reports tampered ciphertext as data instead of throwing', async () => {

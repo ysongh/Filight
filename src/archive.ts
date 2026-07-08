@@ -6,9 +6,16 @@ import { SIZE_CONSTANTS } from '@filoz/synapse-sdk';
 import { getDataDir, getProjectsDir, getWalletConfig } from './config.js';
 import { encrypt, loadOrCreateKey } from './crypto.js';
 import { getSynapse, type SynapseLike } from './filecoin.js';
+import {
+  appendIndexEntry,
+  INDEX_FILENAME,
+  type IndexEntry,
+  type Schema2IndexEntryDraft,
+} from './index-store.js';
+import { redact as redactTranscript, type RedactionSummary } from './redact.js';
 import { scanSessions } from './sessions.js';
 
-export const INDEX_FILENAME = 'archives.jsonl';
+export { INDEX_FILENAME, type IndexEntry };
 
 export const SETUP_REMEDIATION =
   'run `npm run setup -- --deposit <USDFC>` in the filight repo to deposit USDFC and approve the Warm Storage operator, then retry';
@@ -18,6 +25,7 @@ export interface ArchiveOptions {
   sessionId?: string;
   path?: string;
   dryRun?: boolean;
+  redact?: boolean;
 }
 
 /** Test-injection points; production callers pass nothing. */
@@ -29,28 +37,18 @@ export interface ArchiveDeps {
   sizeConstants?: { minUploadSize: number; maxUploadSize: number };
 }
 
-export interface IndexEntry {
-  schema: 1;
-  sessionId: string;
-  sourcePath: string;
-  pieceCid: string;
-  plaintextSha256: string;
-  sizes: { raw: number; gzip: number; encrypted: number };
-  network: string;
-  uploadComplete: boolean;
-  copies: number;
-  timestamp: string;
-}
-
 export interface ArchiveOutcome {
   dryRun: boolean;
   sessionId: string;
   sourcePath: string;
   plaintextSha256: string;
+  redactedSha256: string;
+  redactions: RedactionSummary[];
   sizes: { raw: number; gzip: number; encrypted: number };
   network: string;
   durationMs: number;
-  schema?: 1;
+  schema?: 2;
+  prevHash?: string;
   pieceCid?: string;
   uploadComplete?: boolean;
   copies?: number;
@@ -111,10 +109,10 @@ async function resolveSource(
 }
 
 /**
- * gzip → AES-256-GCM → Warm Storage upload → index append.
- * Reads transcript bytes only to hash/compress/encrypt them — never parses
- * or logs their content. Never moves funds: preflight is read-only and
- * failure returns remediation instructions instead.
+ * redact → gzip → AES-256-GCM → Warm Storage upload → hash-chained index append.
+ * Reads transcript bytes only to hash/redact/compress/encrypt them. Never logs
+ * transcript content or matched secret values. Never moves funds: preflight is
+ * read-only and failure returns remediation instructions instead.
  */
 export async function archiveSession(
   opts: ArchiveOptions,
@@ -128,10 +126,16 @@ export async function archiveSession(
 
   const raw = await fs.readFile(sourcePath);
   const plaintextSha256 = createHash('sha256').update(raw).digest('hex');
-  const gzipped = gzipSync(raw);
+  const redaction =
+    opts.redact === false
+      ? { output: raw, redactions: [] as RedactionSummary[] }
+      : redactTranscript(raw);
+  const sealedPlaintext = redaction.output;
+  const redactedSha256 = createHash('sha256').update(sealedPlaintext).digest('hex');
+  const gzipped = gzipSync(sealedPlaintext);
   const key = await loadOrCreateKey(dataDir);
   const blob = encrypt(gzipped, key);
-  const sizes = { raw: raw.length, gzip: gzipped.length, encrypted: blob.length };
+  const sizes = { raw: sealedPlaintext.length, gzip: gzipped.length, encrypted: blob.length };
 
   const { minUploadSize, maxUploadSize } = deps.sizeConstants ?? {
     minUploadSize: Number(SIZE_CONSTANTS.MIN_UPLOAD_SIZE),
@@ -166,6 +170,8 @@ export async function archiveSession(
       sessionId,
       sourcePath,
       plaintextSha256,
+      redactedSha256,
+      redactions: redaction.redactions,
       sizes,
       network,
       estimatedCosts,
@@ -186,22 +192,21 @@ export async function archiveSession(
 
   const result = await synapse.storage.upload(blob);
 
-  const entry: IndexEntry = {
-    schema: 1,
+  const draft: Schema2IndexEntryDraft = {
+    schema: 2,
     sessionId,
     sourcePath,
     pieceCid: String(result.pieceCid),
     plaintextSha256,
+    redactedSha256,
+    redactions: redaction.redactions,
     sizes,
     network,
     uploadComplete: result.complete,
     copies: result.copies.length,
     timestamp: new Date().toISOString(),
   };
-  await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
-  await fs.appendFile(path.join(dataDir, INDEX_FILENAME), `${JSON.stringify(entry)}\n`, {
-    mode: 0o600,
-  });
+  const entry = await appendIndexEntry(dataDir, draft);
 
   const outcome: ArchiveOutcome = { dryRun: false, ...entry, durationMs: Date.now() - started };
   if (!result.complete) {

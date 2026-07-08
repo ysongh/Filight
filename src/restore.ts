@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { getDataDir, getWalletConfig } from './config.js';
 import { decrypt, loadKey } from './crypto.js';
 import { getSynapse, type SynapseLike } from './filecoin.js';
-import { findByPieceCid } from './index-store.js';
+import { findByPieceCid, type IndexEntry } from './index-store.js';
 
 const RESTORED_DIRNAME = 'restored';
 const AUTH_FAILURE = 'ciphertext failed authentication — wrong key or tampered data';
@@ -30,6 +30,8 @@ export interface RestoreOutcome {
   outputPath: string;
   bytesWritten: number;
   plaintextSha256: string;
+  redactedSha256?: string;
+  restoredSha256: string;
   hashVerified: boolean;
   indexEntry: boolean;
   durationMs: number;
@@ -122,6 +124,14 @@ function gunzipBlob(blob: Buffer): Buffer {
   }
 }
 
+function expectedRestoredSha256(entry: IndexEntry): string {
+  return entry.schema === 2 ? entry.redactedSha256 : entry.plaintextSha256;
+}
+
+function restoredHashLabel(entry: IndexEntry): string {
+  return entry.schema === 2 ? 'redacted' : 'plaintext';
+}
+
 async function writeVerifiedFile(
   outputPath: string,
   data: Buffer,
@@ -168,11 +178,12 @@ export async function restoreSession(
   const encrypted = await downloadBlob(synapse, pieceCid, opts.withCDN);
   const gzipped = decryptBlob(encrypted, key);
   const raw = gunzipBlob(gzipped);
-  const plaintextSha256 = createHash('sha256').update(raw).digest('hex');
+  const restoredSha256 = createHash('sha256').update(raw).digest('hex');
 
-  if (entry !== undefined && plaintextSha256 !== entry.plaintextSha256) {
+  if (entry !== undefined && restoredSha256 !== expectedRestoredSha256(entry)) {
+    const label = restoredHashLabel(entry);
     throw new Error(
-      `plaintext hash mismatch for ${pieceCid}: expected ${entry.plaintextSha256}, got ${plaintextSha256}`,
+      `${label} hash mismatch for ${pieceCid}: expected ${expectedRestoredSha256(entry)}, got ${restoredSha256}`,
     );
   }
   if (entry !== undefined && raw.length !== entry.sizes.raw) {
@@ -188,7 +199,9 @@ export async function restoreSession(
     ...(entry !== undefined ? { sessionId: entry.sessionId } : {}),
     outputPath,
     bytesWritten: raw.length,
-    plaintextSha256,
+    plaintextSha256: entry?.plaintextSha256 ?? restoredSha256,
+    ...(entry?.schema === 2 ? { redactedSha256: restoredSha256 } : {}),
+    restoredSha256,
     hashVerified: entry !== undefined,
     indexEntry: entry !== undefined,
     durationMs: Date.now() - started,

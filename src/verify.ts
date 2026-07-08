@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { getDataDir, getWalletConfig } from './config.js';
 import { decrypt, loadKey } from './crypto.js';
 import { getSynapse, type PieceStatusLike, type SynapseLike } from './filecoin.js';
-import { findByPieceCid } from './index-store.js';
+import { findByPieceCid, type IndexEntry } from './index-store.js';
 
 export interface VerifyOptions {
   pieceCid: string;
@@ -36,6 +36,8 @@ export interface DeepVerifyOutcome extends ShallowVerifyOutcome {
   plaintextHashMatch: boolean | null;
   sizeMatch: boolean | null;
   plaintextSha256?: string;
+  redactedSha256?: string;
+  restoredSha256?: string;
 }
 
 export type VerifyOutcome = ShallowVerifyOutcome | DeepVerifyOutcome;
@@ -109,6 +111,10 @@ function gzipFailureOutcome(shallow: ShallowVerifyOutcome): DeepVerifyOutcome {
   };
 }
 
+function expectedRestoredSha256(entry: IndexEntry): string {
+  return entry.schema === 2 ? entry.redactedSha256 : entry.plaintextSha256;
+}
+
 export async function verifySession(
   opts: VerifyOptions,
   deps: VerifyDeps = {},
@@ -147,12 +153,14 @@ export async function verifySession(
     return gzipFailureOutcome(shallow);
   }
 
-  const plaintextSha256 = createHash('sha256').update(raw).digest('hex');
+  const restoredSha256 = createHash('sha256').update(raw).digest('hex');
   return {
     ...shallow,
     ciphertextAuthentic: true,
-    plaintextHashMatch: entry !== undefined ? plaintextSha256 === entry.plaintextSha256 : null,
+    plaintextHashMatch: entry !== undefined ? restoredSha256 === expectedRestoredSha256(entry) : null,
     sizeMatch: entry !== undefined ? raw.length === entry.sizes.raw : null,
-    plaintextSha256,
+    plaintextSha256: entry?.plaintextSha256 ?? restoredSha256,
+    ...(entry?.schema === 2 ? { redactedSha256: restoredSha256 } : {}),
+    restoredSha256,
   };
 }

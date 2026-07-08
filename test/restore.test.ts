@@ -88,6 +88,31 @@ function makeBlob(raw = RAW, key = generateKey()): { key: Buffer; blob: Buffer; 
   return { key, blob, entry };
 }
 
+function makeSchema2Blob(
+  original: Buffer,
+  redacted: Buffer,
+  key = generateKey(),
+): { key: Buffer; blob: Buffer; entry: IndexEntry } {
+  const gzipped = gzipSync(redacted);
+  const blob = encrypt(gzipped, key);
+  const entry: IndexEntry = {
+    schema: 2,
+    sessionId: SESSION_ID,
+    sourcePath: `/tmp/${SESSION_ID}.jsonl`,
+    pieceCid: PIECE_CID,
+    plaintextSha256: createHash('sha256').update(original).digest('hex'),
+    redactedSha256: createHash('sha256').update(redacted).digest('hex'),
+    redactions: [{ rule: 'evm-private-key', count: 1 }],
+    prevHash: '0'.repeat(64),
+    sizes: { raw: redacted.length, gzip: gzipped.length, encrypted: blob.length },
+    network: 'calibration',
+    uploadComplete: true,
+    copies: 2,
+    timestamp: '2026-07-07T01:16:33.000Z',
+  };
+  return { key, blob, entry };
+}
+
 beforeEach(async () => {
   base = await mkdtemp(path.join(os.tmpdir(), 'filight-restore-test-'));
   dataDir = path.join(base, 'data');
@@ -118,6 +143,25 @@ describe('restoreSession', () => {
       indexEntry: true,
     });
     expect(synapse.storage.download).toHaveBeenCalledWith({ pieceCid: PIECE_CID, withCDN: undefined });
+  });
+
+  it('verifies schema-2 restores against redactedSha256', async () => {
+    const original = Buffer.from(`secret=0x${'a'.repeat(64)}\n`);
+    const redacted = Buffer.from('secret=[FILIGHT-REDACTED:evm-private-key:abcdef123456]\n');
+    const { key, blob, entry } = makeSchema2Blob(original, redacted);
+    await writeKey(key);
+    await writeIndex(entry);
+    const output = path.join(base, 'out', 'redacted.jsonl');
+
+    const result = await restoreSession({ pieceCid: PIECE_CID, output }, { dataDir, synapse: stubSynapse(blob) });
+
+    expect(await readFile(output)).toEqual(redacted);
+    expect(result).toMatchObject({
+      plaintextSha256: entry.plaintextSha256,
+      redactedSha256: entry.schema === 2 ? entry.redactedSha256 : undefined,
+      restoredSha256: entry.schema === 2 ? entry.redactedSha256 : undefined,
+      hashVerified: true,
+    });
   });
 
   it('hard-errors on a tampered blob and leaves no output or temp file', async () => {

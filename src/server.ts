@@ -4,13 +4,13 @@ import { z } from 'zod';
 import { archiveSession } from './archive.js';
 import { getProjectsDir, getWalletConfig } from './config.js';
 import { getSynapse } from './filecoin.js';
-import { listEntries } from './index-store.js';
+import { listEntries, verifyChain } from './index-store.js';
 import { restoreSession } from './restore.js';
 import { listSessions } from './sessions.js';
 import { verifySession } from './verify.js';
 
 const SERVER_NAME = 'filight';
-const PHASE = 2;
+const PHASE = 3;
 const FIL_DECIMALS = 18;
 
 type ToolResult = {
@@ -84,7 +84,7 @@ export function createServer(version: string): McpServer {
     'session_archive',
     {
       description:
-        'Archive one Claude Code session transcript to Filecoin Warm Storage (Calibration testnet): gzip → AES-256-GCM encrypt → upload, then append to the local archive index. Select exactly one of latest/sessionId/path. dryRun computes sizes and a cost estimate without uploading. Never moves funds — if the wallet is not funded/approved it fails with remediation steps.',
+        'Archive one Claude Code session transcript to Filecoin Warm Storage (Calibration testnet): secret redaction by default → gzip → AES-256-GCM encrypt → upload, then append to the local hash-chained archive index. Select exactly one of latest/sessionId/path. dryRun computes sizes, redaction counts, and a cost estimate without uploading. Never moves funds — if the wallet is not funded/approved it fails with remediation steps.',
       inputSchema: {
         latest: z.boolean().optional().describe('Archive the most recently modified session'),
         sessionId: z.string().optional().describe('Archive the session with this id (filename stem)'),
@@ -93,11 +93,15 @@ export function createServer(version: string): McpServer {
           .boolean()
           .optional()
           .describe('Stop before uploading; return sizes and estimated costs'),
+        redact: z
+          .boolean()
+          .optional()
+          .describe('Defaults true. Set false only when byte-for-byte fidelity is more important than safety.'),
       },
     },
-    async ({ latest, sessionId, path, dryRun }) => {
+    async ({ latest, sessionId, path, dryRun, redact }) => {
       try {
-        return jsonResult(await archiveSession({ latest, sessionId, path, dryRun }));
+        return jsonResult(await archiveSession({ latest, sessionId, path, dryRun, redact }));
       } catch (err) {
         return errorResult(err);
       }
@@ -171,6 +175,27 @@ export function createServer(version: string): McpServer {
     async ({ pieceCid, deep, withCDN }) => {
       try {
         return jsonResult(await verifySession({ pieceCid, deep, withCDN }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'index_verify',
+    {
+      description:
+        'Verify the local archive index prefix-hash chain without touching the wallet or network. Defaults to ~/.filight/archives.jsonl; path is for absolute-path tamper drills.',
+      inputSchema: {
+        path: z
+          .string()
+          .optional()
+          .describe('Optional absolute path to an archive index copy for tamper drills'),
+      },
+    },
+    async ({ path }) => {
+      try {
+        return jsonResult(await verifyChain({ path }));
       } catch (err) {
         return errorResult(err);
       }
