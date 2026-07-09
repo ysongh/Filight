@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { dispatchCli } from './cli.js';
 import { createServer } from './server.js';
 import { logInfo } from './log.js';
 
@@ -9,6 +10,13 @@ const pkg = JSON.parse(
 ) as { version: string };
 
 async function main(): Promise<void> {
+  const code = await dispatchCli(process.argv.slice(2), {
+    runMcp,
+  });
+  process.exitCode = code;
+}
+
+async function runMcp(): Promise<void> {
   const server = createServer(pkg.version);
   const transport = new StdioServerTransport();
   await server.connect(transport);
@@ -16,6 +24,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  console.error('[filight] fatal:', err);
+  process.stderr.write(`[filight] fatal: ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
 });

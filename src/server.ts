@@ -10,7 +10,7 @@ import { listSessions } from './sessions.js';
 import { verifySession } from './verify.js';
 
 const SERVER_NAME = 'filight';
-const PHASE = 3;
+const PHASE = 4;
 const FIL_DECIMALS = 18;
 
 type ToolResult = {

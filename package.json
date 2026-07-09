@@ -1,23 +1,42 @@
 {
   "name": "filight",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "MCP server that archives Claude Code session transcripts to Filecoin Warm Storage with client-side encryption and tamper-evident hash chaining",
   "type": "module",
-  "license": "MIT",
+  "author": "ysongh",
+  "keywords": [
+    "filecoin",
+    "mcp",
+    "claude-code",
+    "synapse",
+    "provenance",
+    "encryption"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ysongh/filight.git"
+  },
+  "homepage": "https://github.com/ysongh/filight#readme",
+  "bugs": {
+    "url": "https://github.com/ysongh/filight/issues"
+  },
   "bin": {
     "filight": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
-    "build": "tsup",
+    "build": "tsup && cp scripts/session-end-hook.sh dist/session-end-hook.sh && chmod +x dist/session-end-hook.sh",
     "test": "vitest run",
-    "setup": "tsx scripts/setup-payments.ts"
+    "setup": "tsx scripts/setup-payments.ts",
+    "prepublishOnly": "npm test && npm run build"
   },
   "dependencies": {
     "@filoz/synapse-sdk": "^1.0.1",
