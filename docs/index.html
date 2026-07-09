@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Install and start using Filight, the Claude Code MCP archive server for Filecoin Calibration.">
+    <title>Filight | Get started</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #17201d;
+        --muted: #5f6964;
+        --surface: #ffffff;
+        --paper: #f6f7f4;
+        --line: #d9ddd8;
+        --accent: #176b4b;
+        --accent-soft: #e2f1e9;
+        --warning: #925b00;
+        --warning-soft: #fff4da;
+        --terminal: #18211e;
+        --terminal-ink: #edf4ef;
+        --terminal-muted: #aebbb3;
+      }
+
+      * { box-sizing: border-box; }
+
+      html { scroll-behavior: smooth; }
+
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+      }
+
+      code, pre, .brand-mark {
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      }
+
+      a { color: inherit; }
+
+      .shell {
+        width: min(1120px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+
+      .site-header {
+        border-bottom: 1px solid var(--line);
+        background: rgba(246, 247, 244, 0.96);
+      }
+
+      .nav {
+        min-height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--ink);
+        text-decoration: none;
+        font-size: 18px;
+        font-weight: 760;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 30px;
+        height: 30px;
+        place-items: center;
+        border-radius: 6px;
+        background: var(--accent);
+        color: white;
+        font-size: 13px;
+        font-weight: 800;
+      }
+
+      .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 20px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .nav-links a { text-decoration: none; }
+      .nav-links a:hover { color: var(--accent); }
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 0.94fr) minmax(360px, 0.86fr);
+        gap: 64px;
+        padding: 80px 0 76px;
+        align-items: center;
+      }
+
+      .eyebrow {
+        margin: 0 0 16px;
+        color: var(--accent);
+        font-family: "SFMono-Regular", Consolas, monospace;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h1, h2, h3, p { margin-top: 0; }
+
+      h1 {
+        max-width: 610px;
+        margin-bottom: 20px;
+        font-size: 56px;
+        font-weight: 760;
+        letter-spacing: 0;
+        line-height: 1.03;
+      }
+
+      .lede {
+        max-width: 570px;
+        margin-bottom: 28px;
+        color: var(--muted);
+        font-size: 19px;
+      }
+
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .badge {
+        padding: 5px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .terminal {
+        overflow: hidden;
+        border: 1px solid #27332d;
+        border-radius: 8px;
+        background: var(--terminal);
+        box-shadow: 0 14px 30px rgba(23, 32, 29, 0.12);
+      }
+
+      .terminal-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 48px;
+        padding: 0 14px 0 18px;
+        border-bottom: 1px solid #35433c;
+        color: var(--terminal-muted);
+        font-family: "SFMono-Regular", Consolas, monospace;
+        font-size: 12px;
+      }
+
+      .terminal-dots { display: flex; gap: 6px; }
+      .terminal-dots span { width: 8px; height: 8px; border-radius: 50%; background: #7d8b82; }
+
+      .terminal-body { padding: 20px; }
+      .terminal-body p { margin: 0 0 16px; color: var(--terminal-muted); font-size: 14px; }
+      .terminal-body p:last-child { margin-bottom: 0; }
+
+      .command {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 12px 0;
+        border-top: 1px solid #35433c;
+      }
+
+      .command:first-of-type { border-top: 0; padding-top: 0; }
+      .prompt { color: #7ed4a4; user-select: none; }
+      .command code { flex: 1; overflow-wrap: anywhere; color: var(--terminal-ink); font-size: 13px; line-height: 1.55; }
+
+      .copy {
+        flex: 0 0 auto;
+        min-width: 58px;
+        padding: 4px 8px;
+        border: 1px solid #53645a;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--terminal-ink);
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+      }
+
+      .copy:hover, .copy:focus-visible { border-color: #9edbb8; color: #9edbb8; }
+
+      .content-band { border-top: 1px solid var(--line); background: var(--surface); }
+
+      .content { padding: 76px 0; }
+
+      .section-heading {
+        display: grid;
+        grid-template-columns: 0.48fr 1fr;
+        gap: 64px;
+        margin-bottom: 34px;
+      }
+
+      h2 { margin-bottom: 10px; font-size: 32px; line-height: 1.16; letter-spacing: 0; }
+      .section-heading p { max-width: 660px; margin: 4px 0 0; color: var(--muted); }
+
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .step { min-height: 270px; padding: 26px 28px 30px 0; }
+      .step + .step { padding-left: 28px; border-left: 1px solid var(--line); }
+
+      .step-number {
+        display: inline-grid;
+        width: 28px;
+        height: 28px;
+        margin-bottom: 38px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 800;
+      }
+
+      h3 { margin-bottom: 8px; font-size: 18px; }
+      .step p { color: var(--muted); font-size: 15px; }
+      .step code { color: var(--ink); font-size: 0.92em; }
+
+      .install-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(290px, 0.8fr);
+        gap: 24px;
+        align-items: start;
+        padding-top: 72px;
+      }
+
+      .install-copy h2 { margin-bottom: 14px; }
+      .install-copy > p { max-width: 650px; color: var(--muted); }
+
+      .notice {
+        margin-top: 22px;
+        padding: 15px 17px;
+        border-left: 3px solid var(--warning);
+        background: var(--warning-soft);
+        color: #674200;
+        font-size: 14px;
+      }
+
+      .notice strong { color: #4e3200; }
+
+      .code-block {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #f9faf8;
+      }
+
+      .code-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 12px 10px 16px;
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .code-block pre { margin: 0; padding: 18px; overflow-x: auto; color: #24342d; font-size: 13px; line-height: 1.7; }
+      .code-block code { white-space: pre; }
+      .code-comment { color: #77827c; }
+
+      .verification { padding-top: 72px; }
+
+      .checklist {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0;
+        margin-top: 24px;
+        border-top: 1px solid var(--line);
+      }
+
+      .check { padding: 23px 26px 23px 0; }
+      .check + .check { padding-left: 26px; border-left: 1px solid var(--line); }
+      .check-mark { color: var(--accent); font-weight: 800; }
+      .check p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+
+      .local {
+        margin-top: 72px;
+        padding: 32px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #eef1ec;
+      }
+
+      .local h2 { margin-bottom: 8px; font-size: 25px; }
+      .local > p { color: var(--muted); }
+      .local .code-block { margin-top: 20px; background: var(--surface); }
+
+      footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+      .footer-inner { display: flex; justify-content: space-between; gap: 24px; padding: 28px 0; }
+      .footer-inner a { color: var(--accent); }
+
+      @media (max-width: 780px) {
+        .shell { width: min(100% - 32px, 620px); }
+        .nav { min-height: 62px; }
+        .nav-links { gap: 14px; font-size: 13px; }
+        .hero, .section-heading, .install-grid { grid-template-columns: 1fr; gap: 30px; }
+        .hero { padding: 54px 0 58px; }
+        h1 { font-size: 44px; }
+        .lede { font-size: 17px; }
+        .content { padding: 56px 0; }
+        .section-heading { margin-bottom: 26px; }
+        .steps, .checklist { grid-template-columns: 1fr; }
+        .step { min-height: 0; padding: 24px 0; }
+        .step + .step, .check + .check { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+        .step-number { margin-bottom: 20px; }
+        .check { padding: 20px 0; }
+        .install-grid, .verification { padding-top: 56px; }
+        .local { margin-top: 56px; padding: 24px; }
+        .footer-inner { flex-direction: column; gap: 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <nav class="shell nav" aria-label="Primary navigation">
+        <a class="brand" href="#top" aria-label="Filight home">
+          <span class="brand-mark" aria-hidden="true">FL</span>
+          <span>Filight</span>
+        </a>
+        <div class="nav-links">
+          <a href="#install">Install</a>
+          <a href="#verify">First archive</a>
+          <a href="https://github.com/ysongh/filight">GitHub</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="shell hero" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">Claude Code MCP server</p>
+          <h1 id="page-title">Archive Claude sessions with a verifiable trail.</h1>
+          <p class="lede">Filight redacts known secret shapes, encrypts transcripts on your machine, and archives them to Filecoin Warm Storage on Calibration.</p>
+          <div class="badges" aria-label="Requirements">
+            <span class="badge">Node.js 20+</span>
+            <span class="badge">Claude Code</span>
+            <span class="badge">Calibration only</span>
+          </div>
+        </div>
+
+        <section class="terminal" aria-label="Quick install commands">
+          <div class="terminal-bar">
+            <div class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <span>Terminal</span>
+          </div>
+          <div class="terminal-body">
+            <p>Register Filight with Claude Code.</p>
+            <div class="command">
+              <span class="prompt">$</span>
+              <code>claude mcp add -s user -e FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt; filight -- npx -y filight</code>
+              <button class="copy" type="button" data-copy="claude mcp add -s user -e FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt; filight -- npx -y filight">Copy</button>
+            </div>
+            <div class="command">
+              <span class="prompt">$</span>
+              <code>npx -y filight setup --deposit 2</code>
+              <button class="copy" type="button" data-copy="npx -y filight setup --deposit 2">Copy</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="content-band" id="install" aria-labelledby="start-title">
+        <div class="shell content">
+          <div class="section-heading">
+            <h2 id="start-title">Get started</h2>
+            <p>Use a fresh Calibration wallet with testnet funds only. Filight never accepts a mainnet network setting, and its MCP tools cannot send transactions.</p>
+          </div>
+
+          <div class="steps">
+            <article class="step">
+              <span class="step-number">1</span>
+              <h3>Prepare a test wallet</h3>
+              <p>Create a throwaway Calibration wallet and fund it with tFIL for gas plus USDFC for storage. Faucet details are available in the <a href="https://synapse.filecoin.services/">Synapse documentation</a>.</p>
+            </article>
+            <article class="step">
+              <span class="step-number">2</span>
+              <h3>Register the server</h3>
+              <p>Run the MCP command below once. Claude Code starts Filight through <code>npx</code> whenever a new session discovers MCP tools.</p>
+            </article>
+            <article class="step">
+              <span class="step-number">3</span>
+              <h3>Enable storage payments</h3>
+              <p>Run the interactive setup command. It shows the action and asks for confirmation before it deposits USDFC and approves storage.</p>
+            </article>
+          </div>
+
+          <div class="install-grid">
+            <div class="install-copy">
+              <h2>Install with npm</h2>
+              <p>These commands use the published package. Replace the placeholder with a newly created Calibration private key; never use a key that holds real value.</p>
+              <div class="notice">
+                <strong>Testnet key only.</strong> Claude Code stores the MCP environment value in plaintext in <code>~/.claude.json</code>. That makes a throwaway key appropriate here and a value-bearing key inappropriate.
+              </div>
+            </div>
+            <div class="code-block" aria-label="Install commands">
+              <div class="code-header"><span>Terminal</span><button class="copy" type="button" data-copy="claude mcp remove -s user filight&#10;claude mcp add -s user -e FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt; filight -- npx -y filight&#10;export FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt;&#10;npx -y filight setup --deposit 2">Copy all</button></div>
+              <pre><code><span class="code-comment"># Replace an existing registration, if present</span>
+claude mcp remove -s user filight
+
+<span class="code-comment"># Register Filight with Claude Code</span>
+claude mcp add -s user -e FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt; filight -- npx -y filight
+
+<span class="code-comment"># Fund the storage account (interactive confirmation)</span>
+export FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt;
+npx -y filight setup --deposit 2</code></pre>
+            </div>
+          </div>
+
+          <section class="verification" id="verify" aria-labelledby="verify-title">
+            <div class="section-heading">
+              <h2 id="verify-title">Make your first archive</h2>
+              <p>Open a new Claude Code session after registering the server. The MCP tool list is refreshed when the session starts.</p>
+            </div>
+            <div class="checklist">
+              <article class="check">
+                <strong><span class="check-mark" aria-hidden="true">01</span> Check the connection</strong>
+                <p>Open <code>/mcp</code> and confirm <code>filight</code> exposes eight tools. Run <code>ping</code> to confirm the server is healthy.</p>
+              </article>
+              <article class="check">
+                <strong><span class="check-mark" aria-hidden="true">02</span> Check wallet status</strong>
+                <p>Run <code>wallet_status</code> and confirm the test wallet has tFIL and USDFC available for an archive.</p>
+              </article>
+              <article class="check">
+                <strong><span class="check-mark" aria-hidden="true">03</span> Archive safely</strong>
+                <p>Use <code>session_archive</code> with <code>dryRun: true</code> first. The result shows an estimate and redaction counts without uploading.</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="local" aria-labelledby="local-title">
+            <h2 id="local-title">Running from this repository</h2>
+            <p>For local development, build the project first and point Claude Code at the generated executable instead of the npm package.</p>
+            <div class="code-block" aria-label="Local development commands">
+              <div class="code-header"><span>Terminal</span><button class="copy" type="button" data-copy="npm run build&#10;claude mcp remove -s user filight&#10;claude mcp add -s user -e FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt; filight -- node /Users/&lt;YOURUSERNAME&gt;/Desktop/Filight/dist/index.js">Copy all</button></div>
+              <pre><code>npm run build
+claude mcp remove -s user filight
+claude mcp add -s user -e FILIGHT_PRIVATE_KEY=0x&lt;TESTNET_KEY&gt; filight -- node /Users/&lt;YOURUSERNAME&gt;/Desktop/Filight/dist/index.js</code></pre>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="shell footer-inner">
+        <span>Filight is a Calibration testnet project.</span>
+        <a href="https://github.com/ysongh/filight#readme">Read the full security and recovery notes</a>
+      </div>
+    </footer>
+
+    <script>
+      for (const button of document.querySelectorAll("[data-copy]")) {
+        button.addEventListener("click", async () => {
+          const command = button.dataset.copy;
+          if (!command) return;
+
+          try {
+            await navigator.clipboard.writeText(command);
+            button.textContent = "Copied";
+          } catch {
+            button.textContent = "Select text";
+          }
+
+          window.setTimeout(() => { button.textContent = button.dataset.copy.includes("\n") ? "Copy all" : "Copy"; }, 1600);
+        });
+      }
+    </script>
+  </body>
+</html>
